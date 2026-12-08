@@ -57,4 +57,10 @@ public class ProdutoFotoService {
 
         return minIOService.createPresignedGetUrl(bucketName, fotoPrincipal.getUrl());
     }
+
+    public void deletarFoto(ProdutoFoto produtoFoto) {
+        log.info("Deletando foto com ID: {} e URL: {}", produtoFoto.getId(), produtoFoto.getUrl());
+        minIOService.deleteFile(bucketName, produtoFoto.getUrl());
+        produtoFotoRepository.delete(produtoFoto);
+    }
 }

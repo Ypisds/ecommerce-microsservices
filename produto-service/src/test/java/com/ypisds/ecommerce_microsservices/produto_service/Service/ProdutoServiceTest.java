@@ -6,32 +6,44 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import static org.mockito.ArgumentMatchers.any;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.github.slugify.Slugify;
 import com.ypisds.ecommerce_microsservices.produto_service.Dto.Request.ProdutoPostRequestDTO;
+import com.ypisds.ecommerce_microsservices.produto_service.Dto.Request.ProdutoPutRequestDTO;
 import com.ypisds.ecommerce_microsservices.produto_service.Dto.Response.CategoriaPostResponseDTO;
 import com.ypisds.ecommerce_microsservices.produto_service.Dto.Response.ProdutoFotoResponseDTO;
 import com.ypisds.ecommerce_microsservices.produto_service.Dto.Response.ProdutoResponseDTO;
 import com.ypisds.ecommerce_microsservices.produto_service.Exception.Exceptions.CategoriaNaoEncontradaException;
+import com.ypisds.ecommerce_microsservices.produto_service.Exception.Exceptions.ProdutoNaoEncontradoException;
 import com.ypisds.ecommerce_microsservices.produto_service.Mapper.ProdutoMapper;
 import com.ypisds.ecommerce_microsservices.produto_service.Model.Categoria;
 import com.ypisds.ecommerce_microsservices.produto_service.Model.Produto;
@@ -64,6 +76,8 @@ class ProdutoServiceTest {
     private MultipartFile arquivoMock;
     private Categoria categoria;
     private Produto produtoMapeado;
+    private Produto produto;
+    private ProdutoResponseDTO responseDTO;
 
     @BeforeEach
     void setUp() {
@@ -90,6 +104,13 @@ class ProdutoServiceTest {
         produtoMapeado.setNome("Notebook Gamer");
         produtoMapeado.setDescricao("Notebook com RTX 4060");
         produtoMapeado.setPreco(BigDecimal.valueOf(6500.00));
+
+        produto = new Produto();
+        produto.setId(10L);
+        produto.setNome("Teclado Mecânico");
+        produto.setCategoria(categoria);
+
+        responseDTO = mock(ProdutoResponseDTO.class);
     }
 
     @Test
@@ -178,5 +199,143 @@ class ProdutoServiceTest {
         // O primeiro save (para gerar o ID) ocorreu, mas o segundo save não deve ocorrer
         verify(produtoRepository, times(1)).save(produtoMapeado);
         verify(produtoMapper, never()).toResponseDTO(any());
+    }
+
+    @Test
+    @DisplayName("Deve retornar produto ao buscar por ID existente")
+    void deveRetornarProdutoPorId() {
+        when(produtoRepository.findById(10L)).thenReturn(Optional.of(produto));
+        when(produtoMapper.toResponseDTO(produto)).thenReturn(responseDTO);
+
+        ProdutoResponseDTO resultado = produtoService.buscarPorId(10L);
+
+        assertEquals(responseDTO, resultado);
+    }
+
+    @Test
+    @DisplayName("Deve lançar exceção ao buscar por ID inexistente")
+    void deveFalharAoBuscarPorIdInexistente() {
+        when(produtoRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> produtoService.buscarPorId(99L));
+    }
+
+    @Test
+    @DisplayName("Deve retornar produto ao buscar por slug existente")
+    void deveRetornarProdutoPorSlug() {
+        when(produtoRepository.findBySlug("teclado-10")).thenReturn(Optional.of(produto));
+        when(produtoMapper.toResponseDTO(produto)).thenReturn(responseDTO);
+
+        ProdutoResponseDTO resultado = produtoService.buscarPorSlug("teclado-10");
+
+        assertEquals(responseDTO, resultado);
+    }
+
+    @Test
+    @DisplayName("Deve lançar exceção ao buscar por slug inexistente")
+    void deveFalharAoBuscarPorSlugInexistente() {
+        when(produtoRepository.findBySlug("inexistente")).thenReturn(Optional.empty());
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> produtoService.buscarPorSlug("inexistente"));
+    }
+
+    @Test
+    @DisplayName("Deve listar produtos filtrando pelo nome quando informado")
+    void deveListarProdutosComFiltroDeNome() {
+        Pageable pageable = PageRequest.of(0, 10);
+        when(produtoRepository.encontrarProdutosPorNome("Teclado", pageable))
+                .thenReturn(new PageImpl<>(List.of(produto)));
+        when(produtoMapper.toResponseDTO(produto)).thenReturn(responseDTO);
+
+        Page<ProdutoResponseDTO> resultado = produtoService.listarProdutos("Teclado", pageable);
+
+        assertEquals(1, resultado.getTotalElements());
+        assertEquals(responseDTO, resultado.getContent().get(0));
+    }
+
+    @Test
+    @DisplayName("Deve listar todos os produtos quando o filtro de nome for vazio ou nulo")
+    void deveListarTodosProdutosSemFiltro() {
+        Pageable pageable = PageRequest.of(0, 10);
+        when(produtoRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(produto)));
+        when(produtoMapper.toResponseDTO(produto)).thenReturn(responseDTO);
+
+        Page<ProdutoResponseDTO> resultado = produtoService.listarProdutos("  ", pageable);
+
+        assertEquals(1, resultado.getTotalElements());
+    }
+
+    @Test
+    @DisplayName("Deve atualizar dados, categoria e slug do produto")
+    void deveAtualizarProdutoComNovaCategoria() {
+        Categoria novaCategoria = new Categoria();
+        novaCategoria.setId(2L);
+
+        ProdutoPutRequestDTO dto = mock(ProdutoPutRequestDTO.class);
+        when(dto.categoriaId()).thenReturn(2L);
+
+        when(produtoRepository.findById(10L)).thenReturn(Optional.of(produto));
+        when(categoriaRepository.findById(2L)).thenReturn(Optional.of(novaCategoria));
+        doAnswer(inv -> {
+            ((Produto) inv.getArgument(1)).setNome("Mouse Gamer");
+            return null;
+        }).when(produtoMapper).updateEntityFromDto(dto, produto);
+        when(slugify.slugify("Mouse Gamer 10")).thenReturn("mouse-gamer-10");
+        when(produtoRepository.save(produto)).thenReturn(produto);
+        when(produtoMapper.toResponseDTO(produto)).thenReturn(responseDTO);
+
+        ProdutoResponseDTO resultado = produtoService.atualizarProduto(10L, dto);
+
+        assertEquals(responseDTO, resultado);
+        assertEquals(novaCategoria, produto.getCategoria());
+        assertEquals("mouse-gamer-10", produto.getSlug());
+    }
+
+    @Test
+    @DisplayName("Deve lançar exceção ao atualizar produto com categoria inexistente")
+    void deveFalharAoAtualizarComCategoriaInexistente() {
+        ProdutoPutRequestDTO dto = mock(ProdutoPutRequestDTO.class);
+        when(dto.categoriaId()).thenReturn(99L);
+
+        when(produtoRepository.findById(10L)).thenReturn(Optional.of(produto));
+        when(categoriaRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(CategoriaNaoEncontradaException.class, () -> produtoService.atualizarProduto(10L, dto));
+    }
+
+    @Test
+    @DisplayName("Deve deletar produto e suas fotos")
+    void deveDeletarProdutoComSucesso() {
+        ProdutoFoto foto = new ProdutoFoto();
+        produto.setFotos(List.of(foto));
+
+        when(produtoRepository.findById(10L)).thenReturn(Optional.of(produto));
+
+        assertDoesNotThrow(() -> produtoService.deletarProduto(10L));
+
+        verify(produtoFotoService).deletarFoto(foto);
+        verify(produtoRepository).delete(produto);
+    }
+
+    @Test
+    @DisplayName("Deve concluir deleção do produto mesmo se falhar ao excluir foto no storage")
+    void deveDeletarProdutoMesmoComErroNoStorage() {
+        ProdutoFoto foto = new ProdutoFoto();
+        produto.setFotos(List.of(foto));
+
+        when(produtoRepository.findById(10L)).thenReturn(Optional.of(produto));
+        doThrow(new RuntimeException("Falha no MinIO")).when(produtoFotoService).deletarFoto(foto);
+
+        assertDoesNotThrow(() -> produtoService.deletarProduto(10L));
+
+        verify(produtoRepository).delete(produto);
+    }
+
+    @Test
+    @DisplayName("Deve lançar exceção ao tentar deletar produto inexistente")
+    void deveFalharAoDeletarProdutoInexistente() {
+        when(produtoRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ProdutoNaoEncontradoException.class, () -> produtoService.deletarProduto(99L));
     }
 }

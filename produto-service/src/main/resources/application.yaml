@@ -8,6 +8,11 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB      # Tamanho máximo por arquivo
+      max-request-size: 15MB   # Tamanho máximo da requisição inteira (JSON + arquivo)
 
 server:
   forward-headers-strategy: framework

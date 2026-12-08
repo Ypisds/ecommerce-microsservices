@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
@@ -64,18 +65,28 @@ public class MinIOService {
     }
 
     public void createBucketIfNotExists(String bucketName) {
-    try {
-        // Verifica se o bucket já existe
-        s3Client.headBucket(HeadBucketRequest.builder()
-                .bucket(bucketName)
-                .build());
-        log.info("Bucket '{}' já existe.", bucketName);
-    } catch (NoSuchBucketException e) {
-        // Se não existir, cria
-        s3Client.createBucket(CreateBucketRequest.builder()
-                .bucket(bucketName)
-                .build());
-        log.info("Bucket '{}' criado com sucesso.", bucketName);
+        try {
+            // Verifica se o bucket já existe
+            s3Client.headBucket(HeadBucketRequest.builder()
+                    .bucket(bucketName)
+                    .build());
+            log.info("Bucket '{}' já existe.", bucketName);
+        } catch (NoSuchBucketException e) {
+            // Se não existir, cria
+            s3Client.createBucket(CreateBucketRequest.builder()
+                    .bucket(bucketName)
+                    .build());
+            log.info("Bucket '{}' criado com sucesso.", bucketName);
+        }
     }
-}
+
+    public void deleteFile(String bucketName, String url) {
+        DeleteObjectRequest deleteObjectRequest = DeleteObjectRequest.builder()
+                .bucket(bucketName)
+                .key(url)
+                .build();
+        
+        s3Client.deleteObject(deleteObjectRequest);
+        log.info("Arquivo '{}' deletado do bucket '{}'.", url, bucketName);
+    }
 }
